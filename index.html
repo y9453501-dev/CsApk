@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>CS 1.6 - Fix Edition</title>
+    <script src="https://aframe.io/releases/1.4.0/aframe.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/nipplejs/0.9.1/nipplejs.min.js"></script>
+    <style>
+        body { margin: 0; overflow: hidden; background: #000; touch-action: none; }
+        
+        /* BUTON KATMANI - BURASI ÇOK KRİTİK */
+        #ui-layer {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            z-index: 9999; /* Her şeyin üstünde */
+            pointer-events: none; /* Sahneye tıklamayı engelleme */
+        }
+
+        .game-btn {
+            pointer-events: auto; /* Sadece butonlara tıklansın */
+            position: absolute; border: 4px solid #fff; border-radius: 50%;
+            display: flex; justify-content: center; align-items: center;
+            color: #fff; font-family: sans-serif; font-weight: bold;
+            box-shadow: 0 0 15px rgba(0,0,0,0.5);
+        }
+
+        /* JOYSTICK ALANI */
+        #joystick-zone {
+            position: absolute; bottom: 50px; left: 50px;
+            width: 140px; height: 140px; pointer-events: auto;
+        }
+
+        /* VURMA BUTONU (Kırmızı) */
+        #btn-shoot {
+            bottom: 140px; right: 50px; width: 110px; height: 110px;
+            background: rgba(192, 57, 43, 0.9) url('https://cdn-icons-png.flaticon.com/512/1004/1004664.png') no-repeat center;
+            background-size: 60%;
+        }
+
+        /* ZIPLAMA BUTONU */
+        #btn-jump {
+            bottom: 50px; right: 160px; width: 85px; height: 85px;
+            background: rgba(44, 62, 80, 0.7);
+        }
+
+        #intro {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: #000; z-index: 10000; display: flex; justify-content: center; align-items: center;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="intro">
+        <button onclick="start()" style="padding: 20px 60px; font-size: 24px; background: #27ae60; color: white; border: none; border-radius: 10px;">GİRİŞ YAP / START</button>
+    </div>
+
+    <div id="ui-layer">
+        <div id="joystick-zone"></div>
+        <div id="btn-shoot" class="game-btn"></div>
+        <div id="btn-jump" class="game-btn">ZIPLA</div>
+    </div>
+
+    <a-scene vr-mode-ui="enabled: false" loading-screen="dotsColor: white; backgroundColor: black">
+        <a-assets>
+            <a-asset-item id="harita-model" src="harita.glb"></a-asset-item>
+        </a-assets>
+
+        <a-sky color="#050505"></a-sky>
+
+        <a-entity gltf-model="#harita-model" position="0 0 0" scale="1 1 1"></a-entity>
+
+        <a-entity id="rig" position="0 1.6 0">
+            <a-entity id="cam" camera look-controls="pointerLockEnabled: false; reverseTouchDrag: true">
+                <a-entity geometry="primitive: ring; radiusInner: 0.008; radiusOuter: 0.012"
+                          material="color: #0f0; shader: flat" position="0 0 -1"></a-entity>
+                
+                <a-entity id="gun" position="0.3 -0.4 -0.6" rotation="0 180 0">
+                    <a-box width="0.1" height="0.1" depth="0.5" color="#2c3e50"></a-box>
+                </a-entity>
+            </a-entity>
+        </a-entity>
+    </a-scene>
+
+    <script>
+        function start() {
+            document.getElementById('intro').style.display = 'none';
+            if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen();
+        }
+
+        const rig = document.getElementById('rig');
+        const cam = document.getElementById('cam');
+        const gun = document.getElementById('gun');
+
+        // ATEŞ ETME
+        document.getElementById('btn-shoot').addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            gun.setAttribute('animation', "property: position; from: 0.3 -0.4 -0.6; to: 0.3 -0.4 -0.5; dur: 50; dir: alternate; loop: 2");
+        });
+
+        // ZIPLAMA
+        let vY = 0, isJumping = false;
+        document.getElementById('btn-jump').addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            if(!isJumping) { vY = 0.25; isJumping = true; }
+        });
+
+        // JOYSTICK
+        let mF = 0, mS = 0;
+        nipplejs.create({ zone: document.getElementById('joystick-zone'), mode: 'static', position: {left: '70px', bottom: '70px'}, color: 'white' })
+        .on('move', (e, d) => {
+            mF = -Math.sin(d.angle.radian) * d.force * 0.15;
+            mS = -Math.cos(d.angle.radian) * d.force * 0.15;
+        }).on('end', () => { mF = 0; mS = 0; });
+
+        function loop() {
+            if (mF || mS) {
+                const rot = cam.getAttribute('rotation');
+                const rad = rot.y * (Math.PI / 180);
+                const pos = rig.getAttribute('position');
+                pos.x += (mF * Math.sin(rad) + mS * Math.cos(rad));
+                pos.z += (mF * Math.cos(rad) - mS * Math.sin(rad));
+                rig.setAttribute('position', pos);
+            }
+            const pos = rig.getAttribute('position');
+            if (isJumping || pos.y > 1.6) {
+                pos.y += vY; vY -= 0.015;
+                if (pos.y <= 1.6) { pos.y = 1.6; isJumping = false; vY = 0; }
+                rig.setAttribute('position', pos);
+            }
+            requestAnimationFrame(loop);
+        }
+        loop();
+    </script>
+</body>
+</html>
